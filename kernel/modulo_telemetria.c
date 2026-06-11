@@ -3,13 +3,14 @@
 #include <linux/seq_file.h>
 
 MODULE_LICENSE("GPL");
-MODUULE_AUTHOR("Luis Ramirez");
-MODULE_DESCRIPTION("Sonda de telemetria");
+MODULE_AUTHOR("Tu Nombre");
+MODULE_DESCRIPTION("Sonda de telemetria de contenedores");
 
-#define PROC_NAME "continfo_pr1_so1_202202331"
+// Reemplaza TUCARNET por tu número real
+#define PROC_NAME "continfo_pr1_so1_TUCARNET"
 
 static int escribir_datos(struct seq_file *m, void *v) {
-    seq_printf(m, "Modulo inicializado. Datos de RAM y CPU pendientes. \n");
+    seq_printf(m, "Modulo inicializado. Datos de RAM y CPU pendientes.\n");
     return 0;
 }
 
