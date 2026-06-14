@@ -1,16 +1,23 @@
 #include <linux/module.h>
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
+#include <linux/sched/signal.h>
+#include <linux/sysinfo.h>
 
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Luis Ramirez");
-MODULE_DESCRIPTION("Sonda de telemetria de contenedores");
+MODULE_DESCRIPTION("Modulo de telemetria de contenedores");
 
 #define PROC_NAME "continfo_pr1_so1_202202331"
 
 static int escribir_datos(struct seq_file *m, void *v) {
-    seq_printf(m, "Modulo inicializado. Datos de RAM y CPU pendientes.\n");
-    return 0;
+    struct task_struct *task;
+    struct sysinfo si;
+    long ram_total, ram_libre, ram_usada;
+
+    si_meminfo(&si0);
+    ram_total = (si.totalram * si.mem_unit) / (1024 * 1024);
+
 }
 
 static int al_abrir(struct inode *inode, struct file *file) {
