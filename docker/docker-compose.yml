@@ -6,6 +6,8 @@ services:
     container_name: db-valkey
     ports:
       - "6379:6379"
+    volumes:
+      - valkey_data:/data
     restart: always
 
   grafana:
@@ -15,4 +17,10 @@ services:
       - "3000:3000"
     depends_on:
       - valkey
+    volumes:
+      - grafana_data:/var/lib/grafana
     restart: always
+
+volumes:
+  valkey_data:
+  grafana_data:

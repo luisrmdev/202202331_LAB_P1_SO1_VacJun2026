@@ -31,11 +31,11 @@ type Proceso struct {
 }
 
 func main() {
-	cmdCompose := exec.Command("docker", "compose", "up", "-d")
+	cmdCompose := exec.Command("docker", "compose", "-f", "../docker/docker-compose.yml", "up", "-d")
 	if err := cmdCompose.Run(); err != nil {
 		fmt.Printf("Error al iniciar contenedores con docker compose: %v\n", err)
 	}
-	time.Sleep(5 * time.Second)
+	time.Sleep(10 * time.Second)
 	rdb := redis.NewClient(&redis.Options{
 		Addr: "localhost:6379",
 		Password: "",
@@ -114,21 +114,16 @@ func main() {
 			fmt.Printf("Procesos con alto consumo de CPU: %d\n", len(altoConsumoCPU))
 			fmt.Printf("Procesos con bajo consumo: %d\n", len(bajoConsumo))
 
-			/// 1. Guardar métricas generales de RAM
 			rdb.Set(ctx, "ram_total", metricasRAM.Total, 0)
 			rdb.Set(ctx, "ram_libre", metricasRAM.Libre, 0)
 			rdb.Set(ctx, "ram_usada", metricasRAM.Usada, 0)
 
-			// 2. Guardar en los Sorted Sets (Ranking Histórico Inmortal)
-			// Guardará el PID como identificador y el % de RAM como puntuación
 			for _, p := range altoConsumoRAM {
 				rdb.ZAdd(ctx, "top_ram", redis.Z{
 					Score:  p.Porc_RAM,
 					Member: fmt.Sprintf("PID:%d", p.PID), 
 				})
 			}
-
-			// Guardará el PID como identificador y los Ticks de CPU como puntuación
 			for _, p := range altoConsumoCPU {
 				rdb.ZAdd(ctx, "top_cpu", redis.Z{
 					Score:  p.Porc_CPU,
