@@ -3,6 +3,7 @@
 #include <linux/seq_file.h>
 #include <linux/sched/signal.h>
 #include <linux/sysinfo.h>
+#include <linux/mm.h>
 
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Luis Ramirez");
@@ -15,7 +16,7 @@ static int escribir_datos(struct seq_file *m, void *v) {
     struct sysinfo si;
     long ram_total, ram_libre, ram_usada;
 
-    si_meminfo(&si0);
+    si_meminfo(&si);
     ram_total = (si.totalram * si.mem_unit) / (1024 * 1024);
     ram_libre = (si.freeram * si.mem_unit) / (1024 * 1024);
     ram_usada = ram_total - ram_libre;
