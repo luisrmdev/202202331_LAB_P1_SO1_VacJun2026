@@ -26,6 +26,7 @@ static int escribir_datos(struct seq_file *m, void *v) {
 
     unsigned long ram_total_kb = (si.totalram * si.mem_unit) / 1024;
     seq_printf(m, "Información de procesos:\n");
+    seq_printf(m,"PID | Nombre | CmdLine | VSZ | RSS | RAM | CPU\n");
     for_each_process(task) {
         if (task->mm) {
             unsigned long vsz = task->mm->total_vm * 4;
@@ -55,7 +56,7 @@ static int escribir_datos(struct seq_file *m, void *v) {
             else {
                 strcpy(cmdline, "[Sin comando en cmdline]");
             }
-            seq_printf(m, "PID: %d | Cmd: %s | CmdLine: %s | VSZ: %lu KB | RSS: %lu KB | RAM: %lu%% | CPU: %lu \n", 
+            seq_printf(m, "%d,%s,%s,%lu,%lu,%lu,%lu\n", 
                 task->pid, task->comm, cmdline, vsz, rss, porc_mem_ram, uso_cpu);
         }
     }
