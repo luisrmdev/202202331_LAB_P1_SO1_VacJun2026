@@ -1,13 +1,17 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 )
 
 type RAM struct {
@@ -27,6 +31,18 @@ type Proceso struct {
 }
 
 func main() {
+	cmdCompose := exec.Command("docker", "compose", "up", "-d")
+	if err := cmdCompose.Run(); err != nil {
+		fmt.Printf("Error al iniciar contenedores con docker compose: %v\n", err)
+	}
+	time.Sleep(5 * time.Second)
+	rdb := redis.NewClient(&redis.Options{
+		Addr: "localhost:6379",
+		Password: "",
+		DB: 0,
+	})
+	ctx := context.Background()
+
 	fmt.Println("Iniciando Daemon de Telemetria..")
 	const proc_name = "continfo_pr1_so1_202202331"
 	for {
@@ -63,7 +79,7 @@ func main() {
 					continue
 				}
 				cmdLine := infoProceso[2]
-				esAltoConsRAM := strings.Contains(cmdLine, "go-client")
+				esAltoConsRAM := strings.Contains(cmdLine, "/client")
 				esAltoConsCPU := strings.Contains(cmdLine, "bc")
 				esBajoConsumo := strings.Contains(cmdLine, "sleep 240")
 				if !esAltoConsRAM && !esAltoConsCPU && !esBajoConsumo {
@@ -73,7 +89,7 @@ func main() {
 				nombre := infoProceso[1]				
 				vsz, _ := strconv.Atoi(infoProceso[3])
 				rss, _ := strconv.Atoi(infoProceso[4])
-				porcRAM, _ := strconv.ParseFloat(infoProceso[5], 64)
+				porcRAM := (float64(rss) / float64(metricasRAM.Total * 1024)) * 100.0
 				porcCPU, _ := strconv.ParseFloat(infoProceso[6], 64)
 				procesoTemp := Proceso{
 					PID: pid,
@@ -98,6 +114,29 @@ func main() {
 			fmt.Printf("Procesos con alto consumo de CPU: %d\n", len(altoConsumoCPU))
 			fmt.Printf("Procesos con bajo consumo: %d\n", len(bajoConsumo))
 
+			/// 1. Guardar métricas generales de RAM
+			rdb.Set(ctx, "ram_total", metricasRAM.Total, 0)
+			rdb.Set(ctx, "ram_libre", metricasRAM.Libre, 0)
+			rdb.Set(ctx, "ram_usada", metricasRAM.Usada, 0)
+
+			// 2. Guardar en los Sorted Sets (Ranking Histórico Inmortal)
+			// Guardará el PID como identificador y el % de RAM como puntuación
+			for _, p := range altoConsumoRAM {
+				rdb.ZAdd(ctx, "top_ram", redis.Z{
+					Score:  p.Porc_RAM,
+					Member: fmt.Sprintf("PID:%d", p.PID), 
+				})
+			}
+
+			// Guardará el PID como identificador y los Ticks de CPU como puntuación
+			for _, p := range altoConsumoCPU {
+				rdb.ZAdd(ctx, "top_cpu", redis.Z{
+					Score:  p.Porc_CPU,
+					Member: fmt.Sprintf("PID:%d", p.PID),
+				})
+			}
+
+
 			sort.Slice(altoConsumoRAM, func(i, j int) bool {
 				return altoConsumoRAM[i].Porc_RAM > altoConsumoRAM[j].Porc_RAM
 			})
@@ -105,42 +144,33 @@ func main() {
 				return altoConsumoCPU[i].Porc_CPU > altoConsumoCPU[j].Porc_CPU
 			})
 			sort.Slice(bajoConsumo, func(i, j int) bool {
-				return bajoConsumo[i].Porc_RAM < bajoConsumo[j].Porc_RAM
+				return bajoConsumo[i].Porc_RAM > bajoConsumo[j].Porc_RAM
 			})
 
 			for len(bajoConsumo) > 3 {
 				proceso := bajoConsumo[0]
 				fmt.Printf("[GUILLOTINA] Matando Bajo Consumo PID: %d (RAM: %.2f%%)\n", proceso.PID, proceso.Porc_RAM)		
-				exec.Command("kill", "-9", strconv.Itoa(proceso.PID)).Run()				
+				syscall.Kill(proceso.PID, syscall.SIGKILL)		
+				rdb.Incr(ctx, "contenedores_eliminados")	
 				bajoConsumo = bajoConsumo[1:]
 			}
 
-			for (len(altoConsumoRAM) + len(altoConsumoCPU)) > 2 {
-				
-				if len(altoConsumoRAM) > 0 && len(altoConsumoCPU) > 0 {
-					if altoConsumoRAM[0].Porc_RAM > altoConsumoCPU[0].Porc_CPU {
-						proceso := altoConsumoRAM[0]
-						fmt.Printf("[GUILLOTINA] Matando Alto Consumo RAM PID: %d (RAM: %.2f%%)\n", proceso.PID, proceso.Porc_RAM)
-						exec.Command("kill", "-9", strconv.Itoa(proceso.PID)).Run()
-						altoConsumoRAM = altoConsumoRAM[1:]
-					} else {
-						proceso := altoConsumoCPU[0]
-						fmt.Printf("[GUILLOTINA] Matando Alto Consumo CPU PID: %d (CPU: %.2f%%)\n", proceso.PID, proceso.Porc_CPU)
-						exec.Command("kill", "-9", strconv.Itoa(proceso.PID)).Run()
-						altoConsumoCPU = altoConsumoCPU[1:]
-					}
-				
-				} else if len(altoConsumoRAM) > 0 {
-					proceso := altoConsumoRAM[0]
-					fmt.Printf("[GUILLOTINA] Matando Alto Consumo RAM PID: %d (RAM: %.2f%%)\n", proceso.PID, proceso.Porc_RAM)
-					exec.Command("kill", "-9", strconv.Itoa(proceso.PID)).Run()
-					altoConsumoRAM = altoConsumoRAM[1:]
-				
-				} else if len(altoConsumoCPU) > 0 {
+			for (len(altoConsumoRAM) + len(altoConsumoCPU)) > 2 {				
+				// Si la población de CPU es mayor que la de RAM, reducimos CPU
+				if len(altoConsumoCPU) > len(altoConsumoRAM) {
 					proceso := altoConsumoCPU[0]
-					fmt.Printf("[GUILLOTINA] Matando Alto Consumo CPU PID: %d (CPU: %.2f%%)\n", proceso.PID, proceso.Porc_CPU)
-					exec.Command("kill", "-9", strconv.Itoa(proceso.PID)).Run()
+					fmt.Printf("[KILL] Matando Alto Consumo CPU PID: %d (CPU: %.2f Ticks)\n", proceso.PID, proceso.Porc_CPU)
+					syscall.Kill(proceso.PID, syscall.SIGKILL)
+					rdb.Incr(ctx, "contenedores_eliminados")
 					altoConsumoCPU = altoConsumoCPU[1:]
+					
+				// Si la población de RAM es mayor o igual a la de CPU, reducimos RAM
+				} else {
+					proceso := altoConsumoRAM[0]
+					fmt.Printf("[KILL] Matando Alto Consumo RAM PID: %d (RAM: %.2f%%)\n", proceso.PID, proceso.Porc_RAM)
+					syscall.Kill(proceso.PID, syscall.SIGKILL)
+					rdb.Incr(ctx, "contenedores_eliminados")
+					altoConsumoRAM = altoConsumoRAM[1:]
 				}
 			}
 

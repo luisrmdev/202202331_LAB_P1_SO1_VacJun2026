@@ -1,0 +1,18 @@
+version: "3.8"
+
+services:
+  valkey:
+    image: valkey/valkey:latest
+    container_name: db-valkey
+    ports:
+      - "6379:6379"
+    restart: always
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: dashboard-grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - valkey
+    restart: always
