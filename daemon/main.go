@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -28,7 +30,7 @@ func main() {
 	fmt.Println("Iniciando Daemon de Telemetria..")
 	const proc_name = "continfo_pr1_so1_202202331"
 	for {
-		data, err := os. ReadFile("/proc/" + proc_name)
+		data, err := os.ReadFile("/proc/" + proc_name)
 		if err != nil {
 			fmt.Printf("Error al leer /proc/%s: %v\n", proc_name, err)
 		} else {
@@ -95,6 +97,55 @@ func main() {
 			fmt.Printf("Procesos con alto consumo de RAM: %d\n", len(altoConsumoRAM))
 			fmt.Printf("Procesos con alto consumo de CPU: %d\n", len(altoConsumoCPU))
 			fmt.Printf("Procesos con bajo consumo: %d\n", len(bajoConsumo))
+
+			sort.Slice(altoConsumoRAM, func(i, j int) bool {
+				return altoConsumoRAM[i].Porc_RAM > altoConsumoRAM[j].Porc_RAM
+			})
+			sort.Slice(altoConsumoCPU, func(i, j int) bool {
+				return altoConsumoCPU[i].Porc_CPU > altoConsumoCPU[j].Porc_CPU
+			})
+			sort.Slice(bajoConsumo, func(i, j int) bool {
+				return bajoConsumo[i].Porc_RAM < bajoConsumo[j].Porc_RAM
+			})
+
+			for len(bajoConsumo) > 3 {
+				proceso := bajoConsumo[0]
+				fmt.Printf("[GUILLOTINA] Matando Bajo Consumo PID: %d (RAM: %.2f%%)\n", proceso.PID, proceso.Porc_RAM)		
+				exec.Command("kill", "-9", strconv.Itoa(proceso.PID)).Run()				
+				bajoConsumo = bajoConsumo[1:]
+			}
+
+			for (len(altoConsumoRAM) + len(altoConsumoCPU)) > 2 {
+				
+				if len(altoConsumoRAM) > 0 && len(altoConsumoCPU) > 0 {
+					if altoConsumoRAM[0].Porc_RAM > altoConsumoCPU[0].Porc_CPU {
+						proceso := altoConsumoRAM[0]
+						fmt.Printf("[GUILLOTINA] Matando Alto Consumo RAM PID: %d (RAM: %.2f%%)\n", proceso.PID, proceso.Porc_RAM)
+						exec.Command("kill", "-9", strconv.Itoa(proceso.PID)).Run()
+						altoConsumoRAM = altoConsumoRAM[1:]
+					} else {
+						proceso := altoConsumoCPU[0]
+						fmt.Printf("[GUILLOTINA] Matando Alto Consumo CPU PID: %d (CPU: %.2f%%)\n", proceso.PID, proceso.Porc_CPU)
+						exec.Command("kill", "-9", strconv.Itoa(proceso.PID)).Run()
+						altoConsumoCPU = altoConsumoCPU[1:]
+					}
+				
+				} else if len(altoConsumoRAM) > 0 {
+					proceso := altoConsumoRAM[0]
+					fmt.Printf("[GUILLOTINA] Matando Alto Consumo RAM PID: %d (RAM: %.2f%%)\n", proceso.PID, proceso.Porc_RAM)
+					exec.Command("kill", "-9", strconv.Itoa(proceso.PID)).Run()
+					altoConsumoRAM = altoConsumoRAM[1:]
+				
+				} else if len(altoConsumoCPU) > 0 {
+					proceso := altoConsumoCPU[0]
+					fmt.Printf("[GUILLOTINA] Matando Alto Consumo CPU PID: %d (CPU: %.2f%%)\n", proceso.PID, proceso.Porc_CPU)
+					exec.Command("kill", "-9", strconv.Itoa(proceso.PID)).Run()
+					altoConsumoCPU = altoConsumoCPU[1:]
+				}
+			}
+
+			exec.Command("docker", "container", "prune", "-f").Run()
+			fmt.Println("[LIMPIEZA] Contenedores detenidos limpiados del sistema")
 		}
 		time.Sleep(20 * time.Second)
 	}
