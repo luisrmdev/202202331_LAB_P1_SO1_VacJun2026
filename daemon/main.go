@@ -36,6 +36,10 @@ func main() {
 			//fmt.Println(contenido)
 			lineas := strings.Split(contenido, "\n")
 			infoRAM := strings.Split(lineas[0], ",")
+			if len(infoRAM) < 3 {
+				fmt.Printf("Error: formato de datos de RAM incorrecto en /proc/%s\n", proc_name)
+				continue
+			}
 			ramTotal, _ := strconv.Atoi(infoRAM[0])
 			ramLibre, _ := strconv.Atoi(infoRAM[1])
 			ramusada, _ := strconv.Atoi(infoRAM[2])
@@ -45,9 +49,14 @@ func main() {
 				Usada: ramusada,
 			}
 			fmt.Printf("RAM Total: %d MB, RAM Libre: %d MB, RAM Usada: %d MB\n", metricasRAM.Total, metricasRAM.Libre, metricasRAM.Usada)
+
 			procesos := []Proceso{}
 			for i := 1; i < len(lineas); i++ {
 				infoProceso := strings.Split(lineas[i], ",")
+				if len(infoProceso) < 7 {
+					fmt.Printf("Error: formato de datos de proceso incorrecto en /proc/%s\n", proc_name)
+					continue
+				}
 				cmdLine := infoProceso[2]
 				if !strings.Contains(cmdLine, "docker run") && !strings.Contains(cmdLine, "roldyoran/go-client") && !strings.Contains(cmdLine, "alpine") {
 					continue
