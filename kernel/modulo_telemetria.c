@@ -17,7 +17,19 @@ static int escribir_datos(struct seq_file *m, void *v) {
 
     si_meminfo(&si0);
     ram_total = (si.totalram * si.mem_unit) / (1024 * 1024);
+    ram_libre = (si.freeram * si.mem_unit) / (1024 * 1024);
+    ram_usada = ram_total - ram_libre;
 
+    seq_printf(m, "Información de memoria RAM:\n");
+    seq_printf(m, "RAM Total: %ld MB\n", ram_total);
+    seq_printf(m, "RAM Libre: %ld MB\n", ram_libre);
+    seq_printf(m, "RAM Usada: %ld MB\n\n", ram_usada);
+
+    seq_printf(m, "Información de procesos:\n");
+    for_each_process(task) {
+        seq_printf(m, "PID: %d | Nombre: %s \n", task->pid, task->comm);
+    }
+    return 0;
 }
 
 static int al_abrir(struct inode *inode, struct file *file) {
