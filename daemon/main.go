@@ -38,6 +38,7 @@ func main() {
 			infoRAM := strings.Split(lineas[0], ",")
 			if len(infoRAM) < 3 {
 				fmt.Printf("Error: formato de datos de RAM incorrecto en /proc/%s\n", proc_name)
+				time.Sleep(20 * time.Second)
 				continue
 			}
 			ramTotal, _ := strconv.Atoi(infoRAM[0])
@@ -50,7 +51,9 @@ func main() {
 			}
 			fmt.Printf("RAM Total: %d MB, RAM Libre: %d MB, RAM Usada: %d MB\n", metricasRAM.Total, metricasRAM.Libre, metricasRAM.Usada)
 
-			procesos := []Proceso{}
+			altoConsumoRAM := []Proceso{}
+			altoConsumoCPU := []Proceso{}
+			bajoConsumo := []Proceso{}
 			for i := 1; i < len(lineas); i++ {
 				infoProceso := strings.Split(lineas[i], ",")
 				if len(infoProceso) < 7 {
@@ -58,7 +61,10 @@ func main() {
 					continue
 				}
 				cmdLine := infoProceso[2]
-				if !strings.Contains(cmdLine, "docker run") && !strings.Contains(cmdLine, "roldyoran/go-client") && !strings.Contains(cmdLine, "alpine") {
+				esAltoConsRAM := strings.Contains(cmdLine, "go-client")
+				esAltoConsCPU := strings.Contains(cmdLine, "bc")
+				esBajoConsumo := strings.Contains(cmdLine, "sleep 240")
+				if !esAltoConsRAM && !esAltoConsCPU && !esBajoConsumo {
 					continue
 				}
 				pid, _ := strconv.Atoi(infoProceso[0]);
@@ -67,7 +73,7 @@ func main() {
 				rss, _ := strconv.Atoi(infoProceso[4])
 				porcRAM, _ := strconv.ParseFloat(infoProceso[5], 64)
 				porcCPU, _ := strconv.ParseFloat(infoProceso[6], 64)
-				procesos = append(procesos, Proceso{
+				procesoTemp := Proceso{
 					PID: pid,
 					Nombre: nombre,
 					CmdLine: cmdLine,
@@ -75,9 +81,20 @@ func main() {
 					RSS: rss,
 					Porc_RAM: porcRAM,
 					Porc_CPU: porcCPU,
-				})
+				}
+				if esAltoConsRAM {
+					altoConsumoRAM = append(altoConsumoRAM, procesoTemp)
+				}
+				if esAltoConsCPU {
+					altoConsumoCPU = append(altoConsumoCPU, procesoTemp)
+				}
+				if esBajoConsumo {
+					bajoConsumo = append(bajoConsumo, procesoTemp)
+				}
 			}
-			fmt.Println("Número de procesos:", len(procesos))
+			fmt.Printf("Procesos con alto consumo de RAM: %d\n", len(altoConsumoRAM))
+			fmt.Printf("Procesos con alto consumo de CPU: %d\n", len(altoConsumoCPU))
+			fmt.Printf("Procesos con bajo consumo: %d\n", len(bajoConsumo))
 		}
 		time.Sleep(20 * time.Second)
 	}
