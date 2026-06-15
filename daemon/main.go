@@ -26,7 +26,7 @@ type Proceso struct {
 
 func main() {
 	fmt.Println("Iniciando Daemon de Telemetria..")
-	proc_name := "continfo_pr1_so1_202202331"
+	const proc_name = "continfo_pr1_so1_202202331"
 	for {
 		data, err := os. ReadFile("/proc/" + proc_name)
 		if err != nil {
@@ -48,9 +48,12 @@ func main() {
 			procesos := []Proceso{}
 			for i := 1; i < len(lineas); i++ {
 				infoProceso := strings.Split(lineas[i], ",")
-				pid, _ := strconv.Atoi(infoProceso[0]);
-				nombre := infoProceso[1]
 				cmdLine := infoProceso[2]
+				if !strings.Contains(cmdLine, "docker run") && !strings.Contains(cmdLine, "roldyoran/go-client") && !strings.Contains(cmdLine, "alpine") {
+					continue
+				}
+				pid, _ := strconv.Atoi(infoProceso[0]);
+				nombre := infoProceso[1]				
 				vsz, _ := strconv.Atoi(infoProceso[3])
 				rss, _ := strconv.Atoi(infoProceso[4])
 				porcRAM, _ := strconv.ParseFloat(infoProceso[5], 64)
