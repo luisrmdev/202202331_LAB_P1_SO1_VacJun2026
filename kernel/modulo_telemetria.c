@@ -32,8 +32,31 @@ static int escribir_datos(struct seq_file *m, void *v) {
             unsigned long rss = get_mm_rss(task->mm) *4;
             unsigned long porc_mem_ram = (rss * 100) / ram_total_kb;
             unsigned long uso_cpu = task->utime + task->stime;
-            seq_printf(m, "PID: %d | Cmd: %s | VSZ: %lu KB | RSS: %lu KB | RAM: %lu%% | CPU: %lu \n", 
-                task->pid, task->comm, vsz, rss, porc_mem_ram, uso_cpu);
+            char cmdline[256];
+            int res;
+            unsigned long argStart = task->mm->arg_start;
+            unsigned long argEnd = task->mm->arg_end;
+            unsigned long argLen = argEnd - argStart;
+            memset(cmdline, 0, sizeof(cmdline));
+            if (argLen > 0) {
+                if (argLen > 255) argLen = 255;
+                res = access_process_vm(task, argStart, cmdline, argLen, 0);
+                if (res > 0) {
+                    for (int i = 0; i < res - 1; i++) {
+                        if (cmdline[i] == '\0') {
+                            cmdline[i] = ' ';
+                        }
+                    }
+                }
+                else {
+                    strcpy(cmdline, "[Error al leer cmdline]");
+                }                
+            }
+            else {
+                strcpy(cmdline, "[Sin comando en cmdline]");
+            }
+            seq_printf(m, "PID: %d | Cmd: %s | CmdLine: %s | VSZ: %lu KB | RSS: %lu KB | RAM: %lu%% | CPU: %lu \n", 
+                task->pid, task->comm, cmdline, vsz, rss, porc_mem_ram, uso_cpu);
         }
     }
     return 0;
