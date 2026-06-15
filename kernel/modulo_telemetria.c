@@ -15,20 +15,25 @@ static int escribir_datos(struct seq_file *m, void *v) {
     struct task_struct *task;
     struct sysinfo si;
     long ram_total, ram_libre, ram_usada;
-
     si_meminfo(&si);
     ram_total = (si.totalram * si.mem_unit) / (1024 * 1024);
     ram_libre = (si.freeram * si.mem_unit) / (1024 * 1024);
     ram_usada = ram_total - ram_libre;
-
     seq_printf(m, "Información de memoria RAM:\n");
     seq_printf(m, "RAM Total: %ld MB\n", ram_total);
     seq_printf(m, "RAM Libre: %ld MB\n", ram_libre);
     seq_printf(m, "RAM Usada: %ld MB\n\n", ram_usada);
 
+    unsigned long ram_total_kb = (si.totalram * si.mem_unit) / 1024;
     seq_printf(m, "Información de procesos:\n");
     for_each_process(task) {
-        seq_printf(m, "PID: %d | Nombre: %s \n", task->pid, task->comm);
+        if (task->mm) {
+            unsigned long vsz = task->mm->total_vm * 4;
+            unsigned long rss = get_mm_rss(task->mm) *4;
+            unsigned long porc_mem_ram = (rss * 100) / ram_total_kb;
+            
+        }
+
     }
     return 0;
 }
