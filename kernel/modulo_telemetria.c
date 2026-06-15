@@ -31,9 +31,10 @@ static int escribir_datos(struct seq_file *m, void *v) {
             unsigned long vsz = task->mm->total_vm * 4;
             unsigned long rss = get_mm_rss(task->mm) *4;
             unsigned long porc_mem_ram = (rss * 100) / ram_total_kb;
-            
+            unsigned long uso_cpu = task->utime + task->stime;
+            seq_printf(m, "PID: $d | Cmd: %s | VSZ: %lu KB | RSS: %lu KB | RAM: %lu%% | CPU: %lu \n", 
+                task->pid, task->comm, vsz, rss, porc_mem_ram, uso_cpu);)
         }
-
     }
     return 0;
 }
