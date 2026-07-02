@@ -1,44 +1,45 @@
 # Manual de Usuario
 
-1. Instalacion de dependencias
-Para inicializar el proyecto y descargar el cliente de bases de datos es necesario ejecutar los comandos indicados en el directorio local.
-```bash
-go mod init
-go get github.com/redis/go-redis/v9
-```
+Este manual contiene las instrucciones de terminal exactas y paso a paso para la evaluación del sistema Telemetría y Gestión Autónoma de Contenedores.
 
-2. Modulo de Kernel
-La compilacion del sistema demanda el uso del constructor de base. De forma seguida es obligatorio el uso de privilegios superiores para operar la insercion. Para revisar salidas, la operacion de lectura apunta a la ruta de procesos.
+## Paso 1: Compilación e Inyección del Módulo de Kernel
+
+Esta acción compila el módulo y lo inyecta en el kernel para leer los procesos, verificando su funcionamiento leyendo el proc. Abra una terminal en la raíz del proyecto y diríjase a la carpeta del kernel para compilar:
+
 ```bash
 make
 sudo insmod modulo_telemetria.ko
 cat /proc/continfo_pr1_so1_202202331
 ```
 
-3. Automatizacion (Cronjob)
-Para aplicar las directivas automaticas el operador invocara al script de rutinas en la terminal de usuario.
+## Paso 2: Automatización - Cronjob
+
+Para inyectar contenedores de carga que el proyecto usará para evaluar consumos. Abra su editor de cron:
+
 ```bash
 crontab -e
 ```
 
-4. Orquestacion
-La subida integral de la plataforma demanda situarse en la carpeta persistente y operar el comando desacoplado.
+Pegue la siguiente línea para que el script corra cada 2 minutos:
+
 ```bash
-docker compose up -d
+*/2 * * * * /ruta/a/tu/generador.sh
 ```
 
-5. Ejecucion del Daemon
-Para procesar las llamadas al sistema obligatoriamente se debe levantar el controlador empleando permisos profundos de ejecucion.
+## Paso 3: Ejecución del Daemon de Go
+
+El daemon levanta la infraestructura por sí solo y toma la decisión de limpieza. Se requiere el comando con sudo para poder emitir las señales de kill al sistema operativo.
+
 ```bash
 sudo go run main.go
 ```
 
-6. Visualizacion
-El entorno principal recae sobre la maquina local. Se ingresara desde el navegador usando contrasenas admin para ambos campos obligatorios.
+## Paso 4: Visualización en Grafana
+
+Para observar el dashboard entrar a:
+
 ```text
 http://localhost:3000
 ```
-La configuracion del punto focal para los datos estara regida estrictamente hacia la direccion mostrada a continuacion.
-```text
-redis://db-valkey:6379
-```
+
+Inicia sesión con las credenciales por defecto (`admin`/`admin`), conectar la base de datos Redis apuntando a `valkey:6379`, y visualizar el dashboard.

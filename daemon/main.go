@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"sort"
 	"strconv"
 	"strings"
@@ -31,10 +32,45 @@ type Proceso struct {
 }
 
 func main() {
+	c := make(chan os.Signal, 1)
+	signal.Notify(c, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-c
+		fmt.Println("\nIniciando proceso de finalización...")
+		fmt.Println("Eliminando cronjob de contenedores...")
+		comandoLimpieza := "crontab -l | grep -v 'generador_contenedores.sh' | crontab -"
+		cmdCron := exec.Command("sh", "-c", comandoLimpieza)
+		if err := cmdCron.Run(); err != nil {
+			fmt.Printf("[ERROR CRÍTICO] No se pudo limpiar el crontab: %v\n", err)
+			fmt.Println("Por favor, elimina el cronjob manualmente ejecutando 'crontab -e'")
+		} else {
+			fmt.Println("Finalización completa. Cronjob eliminado exitosamente!")
+		}
+		os.Exit(0)
+	}()
+
+	fmt.Println("Iniciando Daemon de Telemetría...")
+	const proc_name = "continfo_pr1_so1_202202331"
+	const rutaScriptModulo = "/home/luisrmdev/Escritorio/202202331_LAB_P1_SO1_VacJun2026/scripts/cargar_modulo.sh"
+	const rutaScriptCron = "/home/luisrmdev/Escritorio/202202331_LAB_P1_SO1_VacJun2026/scripts/generador_contenedores.sh"
+
+	fmt.Println("Iniciando contenedores con docker compose...")
 	cmdCompose := exec.Command("docker", "compose", "-f", "../docker/docker-compose.yml", "up", "-d")
 	if err := cmdCompose.Run(); err != nil {
 		fmt.Printf("Error al iniciar contenedores con docker compose: %v\n", err)
 	}
+	fmt.Println("Iniciando módulo de telemetría en el kernel...")
+	cmdModulo := exec.Command("sh", rutaScriptModulo)
+	if err := cmdModulo.Run(); err != nil {
+		fmt.Printf("Error al cargar el modulo al kernel: %v\n", err)
+	}
+	fmt.Println("Instalando cronjob para generación de contenedores...")
+	comandoCron := fmt.Sprintf("(crontab -l 2>/dev/null; echo \"*/2 * * * * %s\") | crontab -", rutaScriptCron)
+	cmdCronjob := exec.Command("sh", "-c", comandoCron)
+	if err := cmdCronjob.Run(); err != nil {
+		fmt.Printf("Error al instalar el cronjob: %v\n", err)
+	}
+
 	time.Sleep(10 * time.Second)
 	rdb := redis.NewClient(&redis.Options{
 		Addr: "localhost:6379",
@@ -43,15 +79,12 @@ func main() {
 	})
 	ctx := context.Background()
 
-	fmt.Println("Iniciando Daemon de Telemetria..")
-	const proc_name = "continfo_pr1_so1_202202331"
 	for {
 		data, err := os.ReadFile("/proc/" + proc_name)
 		if err != nil {
 			fmt.Printf("Error al leer /proc/%s: %v\n", proc_name, err)
 		} else {
 			contenido := strings.TrimSpace(string(data))
-			//fmt.Println(contenido)
 			lineas := strings.Split(contenido, "\n")
 			infoRAM := strings.Split(lineas[0], ",")
 			if len(infoRAM) < 3 {
@@ -121,13 +154,13 @@ func main() {
 			for _, p := range altoConsumoRAM {
 				rdb.ZAdd(ctx, "top_ram", redis.Z{
 					Score:  p.Porc_RAM,
-					Member: fmt.Sprintf("PID:%d", p.PID), 
+					Member: fmt.Sprintf("PID: %d | ID: %s", p.PID, p.CmdLine), 
 				})
 			}
 			for _, p := range altoConsumoCPU {
 				rdb.ZAdd(ctx, "top_cpu", redis.Z{
 					Score:  p.Porc_CPU,
-					Member: fmt.Sprintf("PID:%d", p.PID),
+					Member: fmt.Sprintf("PID: %d | ID: %s", p.PID, p.CmdLine),
 				})
 			}
 
@@ -144,7 +177,7 @@ func main() {
 
 			for len(bajoConsumo) > 3 {
 				proceso := bajoConsumo[0]
-				fmt.Printf("[GUILLOTINA] Matando Bajo Consumo PID: %d (RAM: %.2f%%)\n", proceso.PID, proceso.Porc_RAM)		
+				fmt.Printf("[KILL] Matando Bajo Consumo PID: %d (RAM: %.2f%%)\n", proceso.PID, proceso.Porc_RAM)		
 				syscall.Kill(proceso.PID, syscall.SIGKILL)		
 				rdb.Incr(ctx, "contenedores_eliminados")	
 				bajoConsumo = bajoConsumo[1:]

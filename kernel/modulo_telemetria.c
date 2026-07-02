@@ -19,12 +19,10 @@ static int escribir_datos(struct seq_file *m, void *v) {
     ram_total = (si.totalram * si.mem_unit) / (1024 * 1024);
     ram_libre = (si.freeram * si.mem_unit) / (1024 * 1024);
     ram_usada = ram_total - ram_libre;
-    //Información de memoria RAM
     //RAM Total | RAM Libre | RAM Usada
     seq_printf(m, "%ld,%ld,%ld\n", ram_total, ram_libre, ram_usada);
 
     unsigned long ram_total_kb = (si.totalram * si.mem_unit) / 1024;
-    //Información de procesos
     //PID | Nombre | CmdLine | VSZ | RSS | RAM | CPU
     for_each_process(task) {
         if (task->mm) {
